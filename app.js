@@ -1,6 +1,6 @@
 const fs = require("fs");
-const { BlobServiceClient } = require("@azure/storage-blob");
 const path = require("path");
+const { ShareServiceClient } = require("@azure/storage-file-share");
 
 const main = async () => {
   try {
@@ -10,19 +10,21 @@ const main = async () => {
       process.exit(1);
     }
     const params = JSON.parse(fs.readFileSync(paramFile, "utf-8"));
-    const { conn, container, file } = params;
+    const { conn, share, file } = params;
 
-    const blobServiceClient = BlobServiceClient.fromConnectionString(conn);
-    const containerClient = blobServiceClient.getContainerClient(container);
+    const service = ShareServiceClient.fromConnectionString(conn);
+    const shareClient = service.getShareClient(share.toLowerCase());
+    await shareClient.createIfNotExists();
 
-    await containerClient.createIfNotExists();
+    const dirClient = shareClient.getDirectoryClient("");
+    const fileName = path.basename(file);
+    const fileClient = dirClient.getFileClient(fileName);
 
-    const blobName = path.basename(file);
-    const blockBlobClient = containerClient.getBlockBlobClient(blobName);
+    const fileSize = fs.statSync(file).size;
+    await fileClient.create(fileSize);
+    await fileClient.uploadFile(file);
 
-    await blockBlobClient.uploadFile(file);
-
-    console.log("Upload success");
+    console.log(`Upload file ${fileName} success`);
     process.exit(0);
   } catch (err) {
     console.error("Upload failed:", err.message);
